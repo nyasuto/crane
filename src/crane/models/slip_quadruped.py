@@ -100,6 +100,13 @@ def foot_heights(s: np.ndarray, p: SlipQuadParams) -> np.ndarray:
     return hip_heights(s, p) - p.l * np.cos(s[IDX_ALPHA] + s[4])
 
 
+def foot_height_rates(s: np.ndarray, p: SlipQuadParams) -> np.ndarray:
+    """foot_heights の時間微分（状態の α̇ をそのまま使う）。接地は負、離地は正で 0 を横切る。"""
+    theta = s[IDX_ALPHA] + s[4]
+    hip_rate = s[3] + p.hip_offsets * np.cos(s[4]) * s[5]
+    return hip_rate + p.l * np.sin(theta) * (s[IDX_DALPHA] + s[5])
+
+
 def foot_positions(s: np.ndarray, p: SlipQuadParams) -> np.ndarray:
     """接地脚とみなした時の足先の水平位置（脚を地面まで伸ばした交点）。"""
     hip_x = s[0] + p.hip_offsets * np.cos(s[4])
