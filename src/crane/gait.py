@@ -158,14 +158,25 @@ def newton_min_norm(
     )
 
 
-def solve_gait(X0: np.ndarray, p: SlipQuadParams, *, tol: float = 1e-10) -> GaitSolution:
+def solve_gait(
+    X0: np.ndarray, p: SlipQuadParams, *, extra=None, tol: float = 1e-10
+) -> GaitSolution:
     """X0 の近くの周期解を求める。
 
     保存系なので周期解は 1 パラメータ族をなし、Jacobian は特異。最小ノルムの Newton 法は
-    族の中で X0 に近い 1 点へ収束する。族の中の位置を指定したい時は continuation.py の
-    球面拘束を使う。
+    族の中で X0 に近い 1 点へ収束する。族の中の位置を決めたい時は、追加の残差を返す関数
+    extra(X) を渡す（例: 速度の固定、continuation.py の球面拘束）。
     """
-    return newton_min_norm(lambda X: gait_residual(X, p), X0, tol=tol)
+    if extra is None:
+        return newton_min_norm(lambda X: gait_residual(X, p), X0, tol=tol)
+    return newton_min_norm(
+        lambda X: np.concatenate([gait_residual(X, p), np.atleast_1d(extra(X))]), X0, tol=tol
+    )
+
+
+def gait_energy(X: np.ndarray, p: SlipQuadParams) -> float:
+    """周期解の全エネルギー（apex は飛行中なので胴の運動 + 位置エネルギーのみ）。"""
+    return float((X[0] ** 2 + X[2] ** 2 + p.J * X[4] ** 2) / 2 + X[1])
 
 
 def identify_gait(X: np.ndarray, *, tol: float = 1e-6) -> str:
