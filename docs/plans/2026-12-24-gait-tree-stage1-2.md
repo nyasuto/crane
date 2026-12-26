@@ -127,16 +127,27 @@
 
 ## Task 2: 時刻未知数の周期残差と、その場 pronk の解析ゲート
 
-- [ ] `gait_residual(X, p)`: 未知数 22（初期状態 13 + イベント時刻 8 + apex 時刻）。イベント時刻を
+- [x] `gait_residual(X, p)`: 未知数 22（初期状態 13 + イベント時刻 8 + apex 時刻）。イベント時刻を
       ソートして区間ごとに `solve_ivp`（rtol=atol=1e-12）で積分し、接地フラグは時刻の大小で決める。
       残差 = 周期性 13 + 足先接地条件 8 + apex の ẏ=0。
-- [ ] `solve_gait(X0, p)`: `scipy.optimize.least_squares`（method="lm"）。収束履歴を残す。
-- [ ] `identify_gait(X)`: 時刻の一致で pronk / bound / half-bound（前・後）/ gallop を分類し、
+- [x] `solve_gait(X0, p)`: `scipy.optimize.least_squares`（method="lm"）。収束履歴を残す。
+- [x] `identify_gait(X)`: 時刻の一致で pronk / bound / half-bound（前・後）/ gallop を分類し、
       apex の φ̇ の符号で G / E を付ける。**これは機械的なラベルで、歩容としての判定ではない。**
-- [ ] **解析ゲート（文献不要の退化ゲート）**: ẋ=0、φ=0、4 脚同時のその場 pronk は、剛性 4k の
+- [x] **解析ゲート（文献不要の退化ゲート）**: ẋ=0、φ=0、4 脚同時のその場 pronk は、剛性 4k の
       1 次元ばね質点の跳躍に帰着する。周期 = 飛行時間 + 接地中の半周期相当を解析式で出し、
       数値解と 1e-9 で一致させる。
-- [ ] `test_gait_pronk.py`: 上の解析ゲート、残差ノルム < 1e-10、分類が pronk。
+- [x] `test_gait_pronk.py`: 上の解析ゲート、残差ノルム < 1e-10、分類が pronk。
+
+**結果（2026-12-26）:**
+- 解析解（`in_place_pronk`）をそのまま残差に入れて 9e-13（apex 高さ 1.02 / 1.1 / 1.3）。
+  解析解からずらして求解すると 3 反復で 8.6e-14 に収束し、収束先と解析解の差は 6.7e-13。
+- 計画からの変更: 求解は `least_squares(method="lm")` をやめ、最小ノルムの Newton 法
+  （`np.linalg.lstsq` + 歩幅半減）を自前で書いた。LM は特異な Jacobian と積分誤差のもとで
+  停止判定に届かず、400 秒で終わらなかったため。積分は DOP853、rtol=atol=1e-12。
+- 先行確認（スクラッチ、テスト化は Task 3）: 例解 9 枝の各 1 列で残差 1.6e-12〜1.9e-10、
+  `identify_gait` のラベルは 9 枝ともファイル名と一致。
+- 所要時間: 残差 1 回 約 0.1 秒、求解 1 点 8〜20 秒。**ただし HG 枝の近くで 1 点 199 秒の例があった**
+  （ずらした初期値の途中で積分が重くなる）。Task 4 の追跡では予測子が良いので軽くなる見込みだが未確認。
 
 **コミット:** `feat: timing-unknown periodic gait solver with in-place pronk gate`
 
