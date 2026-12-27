@@ -253,13 +253,14 @@
 - [x] `viz.py` にばね脚四足のアニメ（胴、4 脚、接地中の脚は色を変える）。
 - [x] `scripts/gait_tree.py`: 樹の図（横軸 ẋ、縦軸 φ̇、枝ごとに色）、各枝の代表解の mp4、
       接地図（footfall diagram）、`tree.json` を `data/runs/<timestamp>_gait_tree/` に出力。
-- [ ] **ぽんぽこ殿の目視判定**: 各枝の動画が、その名前の歩容に見えるか。機械的ラベルと
+- [x] **ぽんぽこ殿の目視判定**: 各枝の動画が、その名前の歩容に見えるか。機械的ラベルと
       見た目が食い違う枝があれば記録する（Heron の「バネ前進」の教訓）。
-- [ ] README と GOALS.md に結果とゲートの合否を追記。
+      → 2026-12-27 合格判定（9 枝とも名前どおりに見える、食い違いの報告なし）。
+- [x] README と GOALS.md に結果とゲートの合否を追記。
 
 **結果（2026-12-27）:** `data/runs/20261227_gait_tree_dev/` に `tree.png`、`footfall.png`、
 `gait_<ラベル>.mp4`（9 本、各ラベルが最も長く続く区間の中央の解）、`tree.json` を出力した。
-動画は遊脚の潜り込みをそのまま描く（題名に深さを表示）。**目視判定と README / GOALS の追記は未了。**
+動画は遊脚の潜り込みをそのまま描く（題名に深さを表示）。目視判定は合格、README / GOALS に追記済み。
 
 **コミット:** `feat: gait tree visualization and demo script` / `docs: record gait tree results`
 
