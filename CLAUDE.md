@@ -19,7 +19,7 @@ Heron (https://github.com/nyasuto/heron) の後継。設計は docs/2026-06-12-c
 ## よく使うコマンド
 - 環境: `uv sync`
 - 整形と検査: `uv run ruff format . && uv run ruff check .`
-- 変更した所だけ: `uv run pytest tests/test_<対象>*.py`。全テスト（数分）は最後に 1 回
+- 変更した所だけ: `uv run pytest tests/test_<対象>*.py`。全テストは最後に 1 回、`uv run pytest -n auto --dist loadscope`（約 1 分）
 
 ## 規約（間違えやすい）
 - 二足の角度は斜面法線基準。前進中は θ̇_st < 0、接地直前は θ_st < 0、直後（断面）は θ_st > 0
