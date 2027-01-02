@@ -49,6 +49,15 @@ def stride(
         ts.append(t_seg)
         xs.append(x_seg)
 
+    def fall_event(t, x_):
+        return model.fall_margin(x_)
+
+    fall_event.terminal = True
+    fall_event.direction = -1
+    has_fall = model.fall_margin is not None
+    if has_fall and model.fall_margin(x) <= 0.0:
+        raise StrideError("fell: initial state is already past horizontal")
+
     for i_phase, phase in enumerate(model.phases):
 
         def event(t, x_, _p=phase):
@@ -68,8 +77,13 @@ def stride(
             if t0 >= t_max:
                 continue  # 次周の冒頭ガードで StrideError
 
-            sol = solve_ivp(phase.dynamics, (t0, t_max), x, events=event, rtol=rtol, atol=atol)
+            events = [event, fall_event] if has_fall else [event]
+            sol = solve_ivp(phase.dynamics, (t0, t_max), x, events=events, rtol=rtol, atol=atol)
             append(sol.t, sol.y)
+            if has_fall and sol.t_events[1].size:
+                raise StrideError(
+                    f"phase {i_phase}: fell (stance leg horizontal) at t={sol.t[-1]:.3f}"
+                )
             if sol.t_events[0].size == 0:
                 raise StrideError(f"phase {i_phase}: no terminal event before t_max={t_max}")
             t_e = sol.t_events[0][0]

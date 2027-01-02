@@ -3,7 +3,7 @@
 
 固定 γ=0.030 で R∈(0,L) を continuation 追跡。各 R で δ(R)・max|λ|(R) を測り、
 粗い R で basin_fraction(R) を測る。曲線・JSON・basin montage を data/runs/ に出力。
-Usage: uv run python scripts/wheel_limit.py [--dr 0.05] [--basin-res 50] [--workers N]
+Usage: uv run python scripts/wheel_limit.py [--dr 0.05] [--basin-res 50]
 """
 
 import argparse
@@ -78,7 +78,6 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dr", type=float, default=0.05)
     parser.add_argument("--basin-res", type=int, default=50)
-    parser.add_argument("--workers", type=int, default=None)
     args = parser.parse_args()
 
     records = {}
@@ -125,7 +124,6 @@ def main() -> None:
             half_widths=(0.16, 0.65),
             resolution=args.basin_res,
             model_name=f"rocker_compass_R{r}",
-            n_workers=args.workers,
         )
         basin_fracs[r] = res.basin_fraction
         basin_grids[r] = res

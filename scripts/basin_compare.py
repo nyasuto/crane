@@ -3,7 +3,7 @@
 
 統制ペア（point-foot vs rocker-foot）で「円弧足が basin を広げるか」を検証する。
 仮説が偽でも結果を正直に報告する（強制しない）。
-Usage: uv run python scripts/basin_compare.py [--resolution 120] [--workers N]
+Usage: uv run python scripts/basin_compare.py [--resolution 120]
 """
 
 import argparse
@@ -24,7 +24,6 @@ from crane.search import find_limit_cycle
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--resolution", type=int, default=120)
-    parser.add_argument("--workers", type=int, default=None)
     args = parser.parse_args()
 
     reg = _registry()
@@ -43,7 +42,6 @@ def main() -> None:
             half_widths=half_widths,
             resolution=args.resolution,
             model_name=name,
-            n_workers=args.workers,
         )
         results[name] = res
         print(f"{name}: basin_fraction={res.basin_fraction:.3f}")

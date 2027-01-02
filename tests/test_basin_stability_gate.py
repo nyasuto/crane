@@ -26,6 +26,5 @@ def test_small_neighborhood_all_converges_simplest():
         half_widths=(float(hw[0]), float(hw[1])),
         resolution=5,
         model_name="simplest",
-        n_workers=1,
     )
     assert np.all(res.grid == CONVERGED)

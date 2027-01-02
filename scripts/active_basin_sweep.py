@@ -3,7 +3,7 @@
 
 受動不動点は R=0.3 から R-continuation で各 R に供給し、能動不動点はそれを seed に直接収束。
 basin_fraction(R,P) の曲線・montage・JSON（順位・変動係数つき）を data/runs/ に出力。
-Usage: uv run python scripts/active_basin_sweep.py [--basin-res 50] [--workers N]
+Usage: uv run python scripts/active_basin_sweep.py [--basin-res 50]
 """
 
 import argparse
@@ -44,7 +44,6 @@ def passive_fp(R, n_steps=12):
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--basin-res", type=int, default=50)
-    parser.add_argument("--workers", type=int, default=None)
     args = parser.parse_args()
 
     fracs = {}
@@ -68,7 +67,6 @@ def main() -> None:
                 half_widths=(0.16, 0.65),
                 resolution=args.basin_res,
                 model_name=f"R{R}_P{P}",
-                n_workers=args.workers,
             )
             fracs[(R, P)] = res.basin_fraction
             grids[(R, P)] = res

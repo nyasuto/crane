@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from crane.model import HybridModel, PhaseSpec
+from crane.model import HybridModel, PhaseSpec, stance_margin
 from crane.models.simplest import SimplestParams, dynamics, lift
 
 
@@ -43,10 +43,11 @@ def make_powered_simplest(p: PoweredSimplestParams) -> HybridModel:
             PhaseSpec(
                 dynamics=lambda t, x: dynamics(t, x, sp),
                 event_value=lambda x: x[1] - 2.0 * x[0],
-                event_accept=lambda x: x[0] < 0.0 and (x[3] - 2.0 * x[2]) > 0.0,
+                event_accept=lambda x: (x[0] < 0.0) & ((x[3] - 2.0 * x[2]) > 0.0),
                 impact=lambda x: powered_heelstrike_map(x, p.push_off),
             ),
         ),
         lift=lambda y: lift(y[0], y[1]),
         project=lambda x: np.array([x[0], x[2]]),
+        fall_margin=stance_margin,
     )

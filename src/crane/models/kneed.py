@@ -28,7 +28,7 @@ import sympy as sp
 
 from crane.derive.impact import angular_momentum
 from crane.derive.lagrange import derive_qdd
-from crane.model import HybridModel, PhaseSpec
+from crane.model import HybridModel, PhaseSpec, stance_margin
 
 
 @dataclass(frozen=True)
@@ -87,9 +87,9 @@ def _build():
 
     # unlocked: 3 DOF
     qdd3 = derive_qdd(q3, qd3, T3, V, simplify=False)
-    f_qdd3 = sp.lambdify(args6, [qdd3[0], qdd3[1], qdd3[2]], "numpy")
-    f_energy = sp.lambdify(args6, T3 + V, "numpy")
-    f_kinetic = sp.lambdify(args6, T3, "numpy")
+    f_qdd3 = sp.lambdify(args6, [qdd3[0], qdd3[1], qdd3[2]], "numpy", cse=True)
+    f_energy = sp.lambdify(args6, T3 + V, "numpy", cse=True)
+    f_kinetic = sp.lambdify(args6, T3, "numpy", cse=True)
 
     # locked: θ_th=θ_sh=θ_sw の 2 DOF を導出して 6D に埋め込む
     th_sw, w_sw = sp.symbols("th_sw w_sw")
@@ -97,7 +97,7 @@ def _build():
     T2 = T3.subs(lock, simultaneous=True)
     V2 = V.subs(lock, simultaneous=True)
     qdd2 = derive_qdd([th_st, th_sw], [w_st, w_sw], T2, V2, simplify=False)
-    f_qdd2 = sp.lambdify((th_st, th_sw, w_st, w_sw, *params), [qdd2[0], qdd2[1]], "numpy")
+    f_qdd2 = sp.lambdify((th_st, th_sw, w_st, w_sw, *params), [qdd2[0], qdd2[1]], "numpy", cse=True)
 
     # --- knee-strike 衝突（脚交換なし、3 速度 → 2 速度）---
     L_sys_pivot3 = angular_momentum(bodies, q3, qd3, sp.Matrix([0, 0]))
@@ -110,7 +110,7 @@ def _build():
     ]
     A_ks, rhs_ks = sp.linear_eq_to_matrix(eqs_ks, [wp_st, wp_sw])
     qd_post_ks = A_ks.LUsolve(rhs_ks)
-    f_impact_ks = sp.lambdify(args6, [qd_post_ks[0], qd_post_ks[1]], "numpy")
+    f_impact_ks = sp.lambdify(args6, [qd_post_ks[0], qd_post_ks[1]], "numpy", cse=True)
 
     # --- heel-strike 衝突（脚交換、衝突中は両脚剛体 = 膝ロック維持。2 速度 → 2 速度）---
     # 【Task 2 文献調査に基づく定式化: Hsu Chen 2007 / McGeer の機械式ロックと整合】
@@ -135,7 +135,7 @@ def _build():
     ]
     A_hs, rhs_hs = sp.linear_eq_to_matrix(eqs_hs, [wq_st, wq_leg])
     qd_post_hs = A_hs.LUsolve(rhs_hs)
-    f_impact_hs = sp.lambdify(args6, [qd_post_hs[0], qd_post_hs[1]], "numpy")
+    f_impact_hs = sp.lambdify(args6, [qd_post_hs[0], qd_post_hs[1]], "numpy", cse=True)
 
     return f_qdd3, f_qdd2, f_energy, f_kinetic, f_impact_ks, f_impact_hs
 
@@ -173,7 +173,7 @@ def kinetic_energy(x, p: KneedParams) -> float:
 def kneestrike_map(x: np.ndarray, p: KneedParams) -> np.ndarray:
     """knee-strike: 脚交換なし。swing 膝がロックし 3 速度 → 2 速度。"""
     wp = _build()[4](*_args(x, p))
-    return np.array([x[0], x[1], x[2], float(wp[0]), float(wp[1]), float(wp[1])])
+    return np.array([x[0], x[1], x[2], wp[0], wp[1], wp[1]])
 
 
 def heelstrike_map(x: np.ndarray, p: KneedParams) -> np.ndarray:
@@ -181,7 +181,7 @@ def heelstrike_map(x: np.ndarray, p: KneedParams) -> np.ndarray:
     McGeer の機械式ロックと整合）。アンロックは次相開始時 = post で
     θ̇_th⁺ = θ̇_sh⁺。post 速度は post ラベル。"""
     wq = _build()[5](*_args(x, p))
-    return np.array([x[1], x[0], x[0], float(wq[0]), float(wq[1]), float(wq[1])])
+    return np.array([x[1], x[0], x[0], wq[0], wq[1], wq[1]])
 
 
 def make_kneed(p: KneedParams) -> HybridModel:
@@ -195,17 +195,18 @@ def make_kneed(p: KneedParams) -> HybridModel:
     unlocked = PhaseSpec(
         dynamics=lambda t, x: dynamics_unlocked(t, x, p),
         event_value=lambda x: x[2] - x[1],  # θ_sh − θ_th = 0 で knee-strike
-        event_accept=lambda x: True,  # transversal 交差は常にロック係合
+        event_accept=lambda x: np.ones_like(x[0], dtype=bool),  # transversal 交差は常にロック係合
         impact=lambda x: kneestrike_map(x, p),
     )
     locked = PhaseSpec(
         dynamics=lambda t, x: dynamics_locked(t, x, p),
         event_value=lambda x: x[0] + x[1],  # θ_st + θ_sw = 0 で heel-strike
-        event_accept=lambda x: x[0] < 0.0 and (x[3] + x[4]) < 0.0,
+        event_accept=lambda x: (x[0] < 0.0) & ((x[3] + x[4]) < 0.0),
         impact=lambda x: heelstrike_map(x, p),
     )
     return HybridModel(
         phases=(unlocked, locked),
         lift=lambda y: np.array([y[0], -y[0], -y[0], y[1], y[2], y[2]]),
         project=lambda x: np.array([x[0], x[3], x[4]]),
+        fall_margin=stance_margin,
     )
