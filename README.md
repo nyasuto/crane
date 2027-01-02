@@ -248,7 +248,7 @@ pre-emptive **push-off**（後脚軸方向の撃力 P）を足し、**受動で�
 uv sync
 ```
 
-Python 3.12 固定。
+Python 3.14 固定。
 
 ## 使い方
 
