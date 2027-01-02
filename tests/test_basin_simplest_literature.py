@@ -19,7 +19,6 @@ def _simplest_basin(resolution=60):
         half_widths=(0.08, 0.08),
         resolution=resolution,
         model_name="simplest",
-        n_workers=None,
     )
 
 

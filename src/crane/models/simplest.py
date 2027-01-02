@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from crane.model import HybridModel, PhaseSpec
+from crane.model import HybridModel, PhaseSpec, stance_margin
 
 
 @dataclass(frozen=True)
@@ -48,10 +48,11 @@ def make_simplest(p: SimplestParams) -> HybridModel:
             PhaseSpec(
                 dynamics=lambda t, x: dynamics(t, x, p),
                 event_value=lambda x: x[1] - 2.0 * x[0],
-                event_accept=lambda x: x[0] < 0.0 and (x[3] - 2.0 * x[2]) > 0.0,
+                event_accept=lambda x: (x[0] < 0.0) & ((x[3] - 2.0 * x[2]) > 0.0),
                 impact=heelstrike_map,
             ),
         ),
         lift=lambda y: lift(y[0], y[1]),
         project=lambda x: np.array([x[0], x[2]]),
+        fall_margin=stance_margin,
     )

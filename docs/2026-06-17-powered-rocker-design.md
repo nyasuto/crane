@@ -1,5 +1,7 @@
 # Phase 5b 設計ドキュメント: 動力付き rocker_compass（push-off 増強）
 
+> **訂正（2027-01-02）**: この文書の push-off の向き（`P_st − hip`）は誤りで、正しくは `hip − P_st`。「R=0.3 は平地に届かない」も成り立たない。issue #46 と GOALS.md の Phase 5b を参照。
+
 **作成日:** 2026-06-17
 **ステータス:** 承認済み（ぽんぽこ殿が設計一任・実装移行を承認 2026-06-16）+ 実装前 de-risk で regime を訂正
 **前段:** Phase 5a（動力付き simplest walker）、Phase 4a.1（rocker_compass R 掃引・受動 basin）

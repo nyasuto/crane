@@ -3,7 +3,7 @@
 
 固定 γ=0.030 で R∈(0,L) を continuation 追跡。各 R で δ(R)・max|λ|(R) を測り、
 粗い R で basin_fraction(R) を測る。曲線・JSON・basin montage を data/runs/ に出力。
-Usage: uv run python scripts/wheel_limit.py [--dr 0.05] [--basin-res 50] [--workers N]
+Usage: uv run python scripts/wheel_limit.py [--dr 0.05] [--basin-res 50]
 """
 
 import argparse
@@ -78,7 +78,6 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dr", type=float, default=0.05)
     parser.add_argument("--basin-res", type=int, default=50)
-    parser.add_argument("--workers", type=int, default=None)
     args = parser.parse_args()
 
     records = {}
@@ -110,10 +109,11 @@ def main() -> None:
     lam_curve = [records[r][3] for r in Rs]
     print("R sweep:", [(r, round(records[r][1], 4), round(records[r][3], 3)) for r in Rs])
 
-    basin_Rs = [r for r in (0.05, 0.2, 0.4, 0.6, 0.8) if r in records and records[r] is not None]
+    basin_Rs = [r for r in (0.05, 0.2, 0.3, 0.4, 0.5, 0.6, 0.65, 0.7) if records.get(r) is not None]
     if Rs and Rs[-1] not in basin_Rs:
         basin_Rs.append(Rs[-1])
     basin_fracs = {}
+    undecided = {}
     basin_grids = {}
     for r in basin_Rs:
         fp = records[r][0]
@@ -125,11 +125,15 @@ def main() -> None:
             half_widths=(0.16, 0.65),
             resolution=args.basin_res,
             model_name=f"rocker_compass_R{r}",
-            n_workers=args.workers,
         )
         basin_fracs[r] = res.basin_fraction
+        undecided[r] = res.undecided_fraction
         basin_grids[r] = res
-        print(f"basin R={r}: fraction={res.basin_fraction:.3f}")
+        angle = np.degrees(fp.y[0])
+        print(
+            f"basin R={r}: fraction={res.basin_fraction:.3f} undecided={res.undecided_fraction:.3f} "
+            f"max_strides={res.max_strides} half-interleg={angle:.0f}deg"
+        )
 
     run_dir = new_run_dir("wheel_limit")
     fig, axs = plt.subplots(3, 1, figsize=(7, 10), sharex=True)
@@ -180,6 +184,7 @@ def main() -> None:
         "max_lambda": lam_curve,
         "fixed_points": [records[r][0].y.tolist() for r in Rs],
         "basin_fraction": basin_fracs,
+        "undecided_fraction": undecided,
         "walking_vanishes_at": (min((r for r, v in records.items() if v is None), default=None)),
     }
     (run_dir / "R_sweep.json").write_text(json.dumps(data, indent=2, default=str))

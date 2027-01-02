@@ -18,7 +18,7 @@ import sympy as sp
 
 from crane.derive.impact import angular_momentum
 from crane.derive.lagrange import derive_qdd
-from crane.model import HybridModel, PhaseSpec
+from crane.model import HybridModel, PhaseSpec, stance_margin
 
 
 @dataclass(frozen=True)
@@ -71,9 +71,9 @@ def _build():
     qdd = derive_qdd(q, qd, T, V, simplify=False)
     params = (m, m_h, c, rho, L, R, gamma, g)
     args = (th_st, th_sw, w_st, w_sw, *params)
-    f_qdd = sp.lambdify(args, [qdd[0], qdd[1]], "numpy")
-    f_energy = sp.lambdify(args, T + V, "numpy")
-    f_kinetic = sp.lambdify(args, T, "numpy")
+    f_qdd = sp.lambdify(args, [qdd[0], qdd[1]], "numpy", cse=True)
+    f_energy = sp.lambdify(args, T + V, "numpy", cse=True)
+    f_kinetic = sp.lambdify(args, T, "numpy", cse=True)
 
     st_masses = [(m / 2, p_st1), (m / 2, p_st2)]
     sw_masses = [(m / 2, p_sw1), (m / 2, p_sw2)]
@@ -90,7 +90,7 @@ def _build():
     ]
     A, rhs = sp.linear_eq_to_matrix(eqs, [wp_st, wp_sw])
     qd_post = A.LUsolve(rhs)
-    f_impact = sp.lambdify(args, [qd_post[0], qd_post[1]], "numpy")
+    f_impact = sp.lambdify(args, [qd_post[0], qd_post[1]], "numpy", cse=True)
 
     return f_qdd, f_energy, f_kinetic, f_impact
 
@@ -116,7 +116,7 @@ def kinetic_energy(x, p: RockerCompassParams) -> float:
 def heelstrike_map(x: np.ndarray, p: RockerCompassParams) -> np.ndarray:
     """衝突写像 + 脚ラベル交換。post 速度は post ラベルで返る。"""
     wp = _build()[3](*_args(x, p))
-    return np.array([x[1], x[0], float(wp[0]), float(wp[1])])
+    return np.array([x[1], x[0], wp[0], wp[1]])
 
 
 def make_rocker_compass(p: RockerCompassParams) -> HybridModel:
@@ -125,10 +125,11 @@ def make_rocker_compass(p: RockerCompassParams) -> HybridModel:
             PhaseSpec(
                 dynamics=lambda t, x: dynamics(t, x, p),
                 event_value=lambda x: x[0] + x[1],
-                event_accept=lambda x: x[0] < 0.0 and (x[2] + x[3]) < 0.0,
+                event_accept=lambda x: (x[0] < 0.0) & ((x[2] + x[3]) < 0.0),
                 impact=lambda x: heelstrike_map(x, p),
             ),
         ),
         lift=lambda y: np.array([y[0], -y[0], y[1], y[2]]),
         project=lambda x: np.array([x[0], x[2], x[3]]),
+        fall_margin=stance_margin,
     )

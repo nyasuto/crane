@@ -5,13 +5,16 @@ from crane.models.powered_rocker_compass import (
     make_powered_rocker_compass,
     powered_heelstrike_map,
 )
+from crane.models.powered_simplest import powered_heelstrike_map as powered_simplest_map
 from crane.models.rocker_compass import (
     RockerCompassParams,
     kinetic_energy,
+    make_rocker_compass,
 )
 from crane.models.rocker_compass import (
     heelstrike_map as passive_heelstrike,
 )
+from crane.stride import stride
 
 NOMINAL = {
     "m": 1.0,
@@ -37,14 +40,45 @@ def test_pushoff_zero_equals_passive():
         )
 
 
+def _strike_state():
+    """受動サイクルの接地直前の状態。衝突写像に実際に入るのはこの姿勢（θ_st < 0）。"""
+    model = make_rocker_compass(RockerCompassParams(**NOMINAL))
+    x_strike = stride(model, model.lift(np.array([0.30844, -1.26256, -0.87914]))).x_strike
+    assert x_strike[0] < 0.0
+    return x_strike
+
+
+def test_pushoff_matches_powered_simplest_in_massless_leg_limit():
+    """push_off > 0 の退化ゲート: 脚質量→0, R→0 で Phase 5a の解析式に一致（issue #46）。
+
+    push_off=0 の退化は符号を検証できないので、項が 0 でない点で照合する。
+    """
+    th, w = -0.2, -0.22
+    for po in [0.05, 0.115]:
+        p = PoweredRockerCompassParams(
+            m=1e-9, m_h=1.0, c=0.5, rho=1e-6, L=1.0, R=1e-9, gamma=0.0, push_off=po, g=1.0
+        )
+        ours = powered_heelstrike_map(np.array([th, -th, w, -0.1]), p)
+        simplest = powered_simplest_map(np.array([th, 2.0 * th, w, 0.0]), po)
+        np.testing.assert_allclose(ours[2], simplest[2], atol=1e-7)
+        assert abs(ours[2]) > abs(np.cos(2.0 * th) * w)  # 受動より前進が速い
+
+
 def test_pushoff_injects_energy():
     pa = RockerCompassParams(**NOMINAL)
-    x = np.array([0.30844, -0.30844, -1.26256, -0.87914])
-    pp0 = PoweredRockerCompassParams(**NOMINAL, push_off=0.0)
-    ppP = PoweredRockerCompassParams(**NOMINAL, push_off=0.2)
-    ke0 = kinetic_energy(powered_heelstrike_map(x, pp0), pa)
-    keP = kinetic_energy(powered_heelstrike_map(x, ppP), pa)
-    assert keP > ke0
+    x = _strike_state()
+    kes = [
+        kinetic_energy(
+            powered_heelstrike_map(x, PoweredRockerCompassParams(**NOMINAL, push_off=po)), pa
+        )
+        for po in [0.0, 0.1, 0.2]
+    ]
+    assert kes[0] < kes[1] < kes[2]
+
+
+def test_push_off_nd_scale():
+    p = PoweredRockerCompassParams(**NOMINAL, push_off=0.9)
+    assert np.isclose(p.push_off_nd, 0.9 / (2.0 * np.sqrt(9.81)))
 
 
 def test_factory_lift_project():

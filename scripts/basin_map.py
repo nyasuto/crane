@@ -1,6 +1,6 @@
 """Phase 4a: 単体モデルの basin of attraction 地図を生成。
 
-Usage: uv run python scripts/basin_map.py <model> [--resolution 120] [--workers N]
+Usage: uv run python scripts/basin_map.py <model> [--resolution 120]
   model: simplest | compass | kneed | rocker_compass | rocker_kneed
 """
 
@@ -119,7 +119,6 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("model", choices=sorted(reg))
     parser.add_argument("--resolution", type=int, default=120)
-    parser.add_argument("--workers", type=int, default=None)
     args = parser.parse_args()
 
     make_fn, params, guess, axes, half_widths = reg[args.model]
@@ -137,7 +136,6 @@ def main() -> None:
         half_widths=half_widths,
         resolution=args.resolution,
         model_name=args.model,
-        n_workers=args.workers,
     )
     run_dir = new_run_dir(f"basin_{args.model}")
     plot_basin(res, run_dir / "basin.png")
