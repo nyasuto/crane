@@ -66,6 +66,13 @@ def stride(
         event.terminal = True
         event.direction = 0
 
+        def abort_event(t, x_, _p=phase):
+            return _p.abort_value(x_)
+
+        abort_event.terminal = True
+        abort_event.direction = -1
+        has_abort = phase.abort_value is not None
+
         while True:
             if t0 >= t_max:
                 raise StrideError(
@@ -77,13 +84,25 @@ def stride(
             if t0 >= t_max:
                 continue  # 次周の冒頭ガードで StrideError
 
-            events = [event, fall_event] if has_fall else [event]
+            events = [event]
+            if has_fall:
+                events.append(fall_event)
+            if has_abort:
+                events.append(abort_event)
             sol = solve_ivp(phase.dynamics, (t0, t_max), x, events=events, rtol=rtol, atol=atol)
             append(sol.t, sol.y)
             if has_fall and sol.t_events[1].size:
                 raise StrideError(
                     f"phase {i_phase}: fell (stance leg horizontal) at t={sol.t[-1]:.3f}"
                 )
+            if has_abort and sol.t_events[-1].size:
+                t_a, x_a = sol.t_events[-1][0], sol.y_events[-1][0]
+                if phase.abort_accept(x_a):
+                    raise StrideError(
+                        f"phase {i_phase}: foot contact before phase end at t={t_a:.3f}"
+                    )
+                t0, x = t_a, x_a  # 足擦りとして無視する設定: 続行
+                continue
             if sol.t_events[0].size == 0:
                 raise StrideError(f"phase {i_phase}: no terminal event before t_max={t_max}")
             t_e = sol.t_events[0][0]

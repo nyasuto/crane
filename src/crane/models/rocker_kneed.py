@@ -167,13 +167,29 @@ def heelstrike_map(x: np.ndarray, p: RockerKneedParams) -> np.ndarray:
     return np.array([x[1], x[0], x[0], wq[0], wq[1], wq[1]])
 
 
-def make_rocker_kneed(p: RockerKneedParams) -> HybridModel:
+def swing_foot_height(x: np.ndarray, p: RockerKneedParams):
+    """swing 足の最下点の、斜面からの高さ。"""
+    return (p.l - p.R) * np.cos(x[0]) - p.l_t * np.cos(x[1]) - (p.l_s - p.R) * np.cos(x[2])
+
+
+# unlocked 相（膝が曲がっている間）の swing 足の接地をどう扱うか（issue #6）
+FOOT_CONTACT_ACCEPT = {
+    "ignore": None,  # 足擦りを無視（文献のリミットサイクル計算の慣行）
+    "landing": lambda x: x[0] < 0.0,  # stance 脚が直立を過ぎた後の接地だけを転倒とする
+    "any": lambda x: np.ones_like(x[0], dtype=bool),  # 足擦りも転倒とする（Hsu Chen Sec. 3.1）
+}
+
+
+def make_rocker_kneed(p: RockerKneedParams, *, foot_contact: str = "ignore") -> HybridModel:
     """相機械: unlocked → knee-strike → locked → heel-strike（kneed と同一構造）。"""
+    accept = FOOT_CONTACT_ACCEPT[foot_contact]
     unlocked = PhaseSpec(
         dynamics=lambda t, x: dynamics_unlocked(t, x, p),
         event_value=lambda x: x[2] - x[1],  # θ_sh − θ_th = 0 で knee-strike
         event_accept=lambda x: np.ones_like(x[0], dtype=bool),
         impact=lambda x: kneestrike_map(x, p),
+        abort_value=None if accept is None else lambda x: swing_foot_height(x, p),
+        abort_accept=accept,
     )
     locked = PhaseSpec(
         dynamics=lambda t, x: dynamics_locked(t, x, p),

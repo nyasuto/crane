@@ -1,7 +1,7 @@
 """多数の初期値を同時に 1 歩進める一括 stride 写像（basin・統計用）。
 
 stride.py（適応刻み、1 本ずつ）と同じ相機械を、固定刻み RK4 で配列ごと進める。
-不動点と固有値には stride.py を使い、こちらは分類や統計に使う（1 歩後の誤差は 1e-7 程度）。
+不動点と固有値には stride.py を使い、こちらは分類や統計に使う（1 歩後の誤差は 1e-8 程度）。
 """
 
 from dataclasses import dataclass
@@ -11,7 +11,7 @@ import numpy as np
 from crane.model import HybridModel, PhaseSpec
 from crane.stride import T_BURN
 
-BISECTIONS = 30  # 刻み 5e-3 を 2^-30 まで挟む（〜5e-12 s）
+LOCATE_ITERS = 8  # 刻み 5e-3 の中の交差は 8 回で時刻 1e-12 s 程度まで決まる
 
 
 @dataclass(frozen=True)
@@ -32,14 +32,21 @@ def _rk4(phase: PhaseSpec, x: np.ndarray, h: np.ndarray) -> np.ndarray:
     return x + h / 6.0 * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
 
 
-def _locate(phase: PhaseSpec, x: np.ndarray, h: np.ndarray, g0: np.ndarray):
-    """刻みの中の g=0 交差を二分法で挟み、(交差までの時間, 交差点の状態) を返す。"""
-    lo, hi = np.zeros_like(h), h.copy()
-    for _ in range(BISECTIONS):
-        mid = 0.5 * (lo + hi)
-        same_side = phase.event_value(_rk4(phase, x, mid)) * g0 > 0.0
-        lo, hi = np.where(same_side, mid, lo), np.where(same_side, hi, mid)
-    return hi, _rk4(phase, x, hi)
+def _locate(phase: PhaseSpec, x: np.ndarray, h: np.ndarray, g0: np.ndarray, g1: np.ndarray):
+    """刻みの中の g=0 交差を Illinois 法で挟み、(交差までの時間, 交差点の状態) を返す。"""
+    lo, hi, g_lo, g_hi = np.zeros_like(h), h.copy(), g0.copy(), g1.copy()
+    t, was_left = h, None
+    for _ in range(LOCATE_ITERS):
+        span = g_lo - g_hi
+        t = np.where(span == 0.0, hi, lo + (hi - lo) * g_lo / np.where(span == 0.0, 1.0, span))
+        g = phase.event_value(_rk4(phase, x, t))
+        left = g * g_lo > 0.0  # 交差は t より後ろ
+        # 同じ側が 2 回続けて動いたら、動かない側の値を半分にして片側だけ縮む遅い収束を避ける
+        half = np.where(left == was_left, 0.5, 1.0) if was_left is not None else 1.0
+        g_lo, g_hi = np.where(left, g, half * g_lo), np.where(left, half * g_hi, g)
+        lo, hi = np.where(left, t, lo), np.where(left, hi, t)
+        was_left = left
+    return t, _rk4(phase, x, t)
 
 
 def stride_batch(
@@ -60,13 +67,14 @@ def stride_batch(
                 h = np.where(fresh, T_BURN, dt)
                 z_new = _rk4(phase, z, h)
                 g0 = phase.event_value(z)
-                crossed = ~fresh & (g0 * phase.event_value(z_new) <= 0.0)
-                fresh = np.zeros(active.size, dtype=bool)
+                g1 = phase.event_value(z_new)
+                crossed = ~fresh & (g0 * g1 <= 0.0)
+                fresh_now, fresh = fresh, np.zeros(active.size, dtype=bool)
 
                 done = np.zeros(active.size, dtype=bool)
                 j = np.flatnonzero(crossed)
                 if j.size:
-                    h_e, z_e = _locate(phase, z[:, j], h[j], g0[j])
+                    h_e, z_e = _locate(phase, z[:, j], h[j], g0[j], g1[j])
                     ok = np.asarray(phase.event_accept(z_e), dtype=bool)
                     hit = j[ok]
                     done[hit] = True
@@ -76,6 +84,11 @@ def stride_batch(
                 x[:, active] = z_new
                 t[active] += h
                 alive = np.isfinite(z_new).all(axis=0) & (t[active] < t_max)
+                if phase.abort_value is not None:
+                    a0, a1 = phase.abort_value(z), phase.abort_value(z_new)
+                    alive &= (
+                        done | fresh_now | ~((a0 > 0.0) & (a1 <= 0.0) & phase.abort_accept(z_new))
+                    )
                 if model.fall_margin is not None:
                     alive &= model.fall_margin(z_new) > 0.0
                 arrived.append(active[done & alive])

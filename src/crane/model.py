@@ -23,12 +23,15 @@ class PhaseSpec:
     - event_value(x) -> float   (g(x)=0 が相終端面)
     - event_accept(x) -> bool   (g=0 交差を相終端として受理するか)
     - impact(x) -> x'           (相終端の衝突写像。最終相では脚交換を含む)
+    - abort_value(x) -> float   (任意。下向きに 0 を横切り abort_accept なら転倒とみなす)
     """
 
     dynamics: Callable[[float, np.ndarray], list | np.ndarray]
     event_value: Callable[[np.ndarray], float]
     event_accept: Callable[[np.ndarray], bool]
     impact: Callable[[np.ndarray], np.ndarray]
+    abort_value: Callable[[np.ndarray], float] | None = None
+    abort_accept: Callable[[np.ndarray], bool] | None = None
 
 
 @dataclass(frozen=True)
