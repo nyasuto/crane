@@ -299,7 +299,7 @@ rocker_compass と同一で、heel-strike を「push-off 撃力 → 角運動量
 uv sync
 ```
 
-Python 3.12 固定。
+Python 3.14 固定。
 
 ## 使い方
 
