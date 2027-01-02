@@ -204,6 +204,29 @@ def summarize(run_dir: Path) -> dict:
             "branches": branches, "bifurcations": bifurcations}  # fmt: skip
 
 
+def export_fixture(run_dir: Path, summary: dict, out: Path) -> None:
+    """分岐点 A〜G を挟む 2 点と、分かれた枝の始点だけを抜き出す（CI の文献ゲート用）。"""
+    fixture = {}
+    for b in summary["bifurcations"]:
+        if not b["letter"] or b["letter"] in fixture:
+            continue
+        branch = np.load(run_dir / f"{b['branch']}.npy")
+        bifs, starts = load_bifs(run_dir, b["branch"])
+        k = next(i for i, bif in enumerate(bifs) if bif.index == b["index"])
+        fixture[b["letter"]] = {
+            "branch": b["branch"],
+            "speed": b["speed"],
+            "bracket": branch[b["index"] : b["index"] + 2].tolist(),
+            "children": {
+                label: starts[k, s, 1].tolist()
+                for s, label in enumerate(b["children"])
+                if label is not None
+            },
+        }
+    out.write_text(json.dumps({k: fixture[k] for k in sorted(fixture)}, indent=1))
+    print(f"wrote {out}  ({''.join(sorted(fixture))})")
+
+
 def plot_tree(run_dir: Path, summary: dict) -> None:
     """樹の図: 横軸は前進速度、縦軸は apex での胴ピッチ角速度。ラベルごとに色分け。"""
     fig, ax = plt.subplots(figsize=(10, 6))
@@ -269,6 +292,7 @@ def main() -> None:
     parser.add_argument("--radius", type=float, default=0.2)
     parser.add_argument("--procs", type=int, default=4)
     parser.add_argument("--summary-only", action="store_true")
+    parser.add_argument("--export-fixture", type=Path, default=None)
     parser.add_argument("--no-video", action="store_true")
     args = parser.parse_args()
     run_dir = args.run_dir or new_run_dir("gait_tree")
@@ -317,6 +341,8 @@ def main() -> None:
         print(f"{b['letter'] or '-':6s} {b['speed']:8.4f} {pub}  "
               f"{b['parent_label']} -> {b['children']}  ({b['branch']})")  # fmt: skip
     print(f"wrote {run_dir / 'tree.json'} and tree.png")
+    if args.export_fixture:
+        export_fixture(run_dir, summary, args.export_fixture)
     if not args.no_video:
         render(run_dir)
 
