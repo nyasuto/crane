@@ -34,8 +34,11 @@ jobs:
         run: uv run ruff check .
 
       - name: pytest (文献値ゲート)
-        run: uv run pytest -rs
+        # 1 ファイルを 1 プロセスに寄せて（loadscope）、重い fixture の作り直しを避ける。
+        run: uv run pytest -rs -n auto --dist loadscope --durations=10
         env:
+          # プロセスを並べるので、numpy 側のスレッドは 1 本にして取り合いを防ぐ。
+          OPENBLAS_NUM_THREADS: "1"
           # 手元にしか無い例解 .mat（ライセンス未確定）に依存する 24 本と、文献値未取得の 1 本。
           # これより増えたら、ゲートが黙って外れていないか確かめる。
           CRANE_MAX_SKIPS: "25"

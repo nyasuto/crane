@@ -51,6 +51,11 @@ class SlipQuadParams:
         return np.array([-self.lb, 1.0 - self.lb, -self.lb, 1.0 - self.lb])
 
 
+def _solve_linear(expr, x):
+    """x について 1 次の式 expr = 0 を解く（係数を直接読む。sp.solve の簡約が遅いため）。"""
+    return -expr.subs(x, 0) / expr.diff(x)
+
+
 @lru_cache(maxsize=1)
 def _build():
     """1 脚ぶんの式を記号導出して lambdify する。d は付け根の符号つき距離。"""
@@ -73,10 +78,10 @@ def _build():
 
     # --- 接地脚: 足先の水平位置 hip_x + hip_y·tan θ が一定 ---
     foot_x = hip[0] + hip[1] * sp.tan(theta)
-    dal_st = sp.solve(foot_x.diff(t).subs(to_sym), dal)[0]
-    ddal_st = sp.solve(foot_x.diff(t, 2).subs(to_sym), ddal)[0].subs(dal, dal_st)
+    dal_st = _solve_linear(foot_x.diff(t).subs(to_sym), dal)
+    ddal_st = _solve_linear(foot_x.diff(t, 2).subs(to_sym), ddal).subs(dal, dal_st)
     f_stance = sp.lambdify(
-        (y, phi, al, dx, dy, dphi, ddx, ddy, ddphi, d), [dal_st, ddal_st], "numpy"
+        (y, phi, al, dx, dy, dphi, ddx, ddy, ddphi, d), [dal_st, ddal_st], "numpy", cse=True
     )
 
     # --- 遊脚: 胴の運動を与えた足先質量の振り子（m_o で割った Lagrangian） ---
@@ -84,8 +89,10 @@ def _build():
     v = foot.diff(t)
     lagr = v.dot(v) / 2 - foot[1] - ks * alf**2 / 2  # g = 1、κ/m_o = ks
     eom = (lagr.diff(alf.diff(t)).diff(t) - lagr.diff(alf)).subs(to_sym)
-    ddal_sw = sp.simplify(sp.solve(eom, ddal)[0])
-    f_swing = sp.lambdify((phi, al, dphi, ddx, ddy, ddphi, d, length, ks), ddal_sw, "numpy")
+    ddal_sw = sp.simplify(_solve_linear(eom, ddal))
+    f_swing = sp.lambdify(
+        (phi, al, dphi, ddx, ddy, ddphi, d, length, ks), ddal_sw, "numpy", cse=True
+    )
 
     return f_stance, f_swing
 
