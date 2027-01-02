@@ -11,6 +11,7 @@ Heron (https://github.com/nyasuto/heron) の後継。設計は docs/2026-06-12-c
 
 ## 開発スタイル
 - 1タスク1イテレーション1コミット。コミットメッセージは英語 Conventional Commits
+- PR のタイトルは日本語。ブランチ名は `fix/…` `feature/…` `docs/…` `chore/…` のように「種類/短い英語名」
 - パッケージ管理は uv、フォーマッタ/リンタは ruff
 - 新しい依存を入れる時は事前に許可を取る
 - dataclass + 型ヒント積極活用、ログ・収束履歴を惜しまない
