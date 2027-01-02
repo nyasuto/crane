@@ -273,6 +273,26 @@ rocker_compass と同一で、heel-strike を「push-off 撃力 → 角運動量
 
 成果物（gitignore 対象）: `data/runs/<timestamp>_active_basin/`（`active_basin_curves.png`・`active_basin_montage.png`・`active_basin.json`）。
 
+## 歩容の系統樹 Stage 1-2 の結果 (Ding & Gan 2024 弾性脚四足)
+
+剛体胴 + 無質量ばね脚4本の保存系モデルで、その場 pronk の解析解から continuation と
+枝切替だけで pronk → bound → half-bound → gallop の樹を計算した。
+
+| 分岐 | 自前 ẋ | 論文 ẋ | 親 → 子 |
+|---|---|---|---|
+| A | 4.435 | 4.4 | pronk → bound 2枝 (BG, BE) |
+| B | 4.521 | 4.6 | BG → half-bound (HG) |
+| C | 6.049 | 6.1 | BE → half-bound (HE) |
+| D | 5.647 | 5.7 | BG → FG |
+| E | 4.842 | 4.8 | BE → FE |
+| F | 5.911 | 6.0 | FG → gallop (GG) |
+| G | 6.136 | 6.2 | HE → gallop (GE) |
+
+- 7 点すべてが論文値（有効 2 桁）の ±0.1 以内。公開の例解は照合にだけ使った。
+- 9 枝の動画は、ぽんぽこ殿の目視判定で名前どおりの歩容に見えた（2026-12-27）。
+- 速い解は遊脚の足先が地面の下を通る。論文モデルはつまずきを無視していると読める。
+- 詳細とゲートは `GOALS.md`、数値は `docs/plans/2026-12-24-gait-tree-stage1-2.md`。
+
 ## セットアップ
 
 ```bash
@@ -317,6 +337,9 @@ uv run python scripts/walk_powered_rocker.py [--push-off 0.08] [--strides 30] [-
 # Phase 5c 能動 vs 受動 basin: R×push_off 格子の basin(R,P) 曲線+montage（data/runs/ に出力）
 uv run python scripts/active_basin_sweep.py [--basin-res 50] [--workers N]
 
+# 歩容の系統樹: 弾性脚四足の pronk → bound → half-bound → gallop（tree.png + footfall.png + gait_*.mp4 + tree.json、約35分）
+uv run python scripts/gait_tree.py [--speed-max 7] [--radius 0.2] [--procs 4] [--run-dir DIR] [--summary-only] [--no-video]
+
 # テスト
 uv run pytest
 ```
@@ -325,6 +348,7 @@ uv run pytest
 
 - 設計: `docs/2026-06-12-crane-design.md`
 - フェーズゲート: `GOALS.md`
+- 歩容の系統樹: `docs/2026-12-24-gait-tree-design.md`、`docs/plans/2026-12-24-gait-tree-stage1-2.md`
 
 ## Heron との関係
 

@@ -418,3 +418,97 @@ def plot_basin(result, out: Path) -> None:
     ax.set_title(f"{result.model_name}  basin_fraction={result.basin_fraction:.3f}")
     fig.savefig(out, dpi=150)
     plt.close(fig)
+
+
+def animate_slip_quadruped(
+    X: np.ndarray,
+    p,
+    out: Path,
+    *,
+    n_strides: int = 4,
+    fps: int = 30,
+    time_scale: float = 0.4,
+    title: str = "",
+) -> None:
+    """ばね脚四足の周期解のアニメ。カメラは胴を追う。
+
+    左脚は濃い色、右脚は薄い色。接地中の脚は太い実線（足先は地面に固定、脚は縮む）、
+    遊脚は細い線（自然長のまま。足先が地面の下に出ることがあり、そのまま描く）。
+    time_scale は再生速度（1 で無次元時間 1 = 1 秒）。
+    """
+    from crane.gait import IDX_PERIOD, contact_at, integrate_stride
+    from crane.models.slip_quadruped import IDX_ALPHA
+
+    r = integrate_stride(X, p, dense=True)
+    period, stride_len = X[IDX_PERIOD], r.s_end[0]
+    t_all = np.arange(0.0, n_strides * period, time_scale / fps)
+    offsets = p.hip_offsets
+    colors = ["tab:blue", "tab:red", "tab:cyan", "tab:orange"]  # BL, FL, BR, FR
+
+    def pose(t: float):
+        k, tau = divmod(t, period)
+        s = np.array([np.interp(tau, r.ts, r.ys[:, j]) for j in range(r.ys.shape[1])])
+        s[0] += k * stride_len
+        contact = contact_at(tau, r.t_td, r.t_lo)
+        hips = np.stack([s[0] + offsets * np.cos(s[4]), s[2] + offsets * np.sin(s[4])], axis=1)
+        theta = s[IDX_ALPHA] + s[4]
+        length = np.where(contact, hips[:, 1] / np.cos(theta), p.l)
+        feet = hips + length[:, None] * np.stack([np.sin(theta), -np.cos(theta)], axis=1)
+        return s, hips, feet, contact
+
+    fig, ax = plt.subplots(figsize=(8, 4))
+    (torso,) = ax.plot([], [], "-", lw=6, color="0.25", solid_capstyle="round")
+    legs = [ax.plot([], [], "o-", color=c, ms=4)[0] for c in colors]
+    ax.axhline(0.0, color="k", lw=1)
+    ticks = ax.plot([], [], "|", color="k", ms=8)[0]
+    ax.set_ylim(-0.35, 1.6)
+    ax.set_aspect("equal")
+    ax.set_title(title)
+    ax.legend(
+        legs, ["hind L", "front L", "hind R", "front R"], loc="upper right", ncol=4, fontsize=8
+    )
+
+    def update(i: int):
+        s, hips, feet, contact = pose(t_all[i])
+        ax.set_xlim(s[0] - 2.0, s[0] + 2.0)
+        torso.set_data([hips[0, 0], hips[1, 0]], [hips[0, 1], hips[1, 1]])
+        for line, hip, foot, on in zip(legs, hips, feet, contact, strict=True):
+            line.set_data([hip[0], foot[0]], [hip[1], foot[1]])
+            line.set_linewidth(3.5 if on else 1.2)
+            line.set_alpha(1.0 if on else 0.6)
+        marks = np.arange(np.floor(s[0] - 2.0), np.ceil(s[0] + 2.0) + 0.5, 0.5)
+        ticks.set_data(marks, np.zeros_like(marks))
+        return [torso, ticks, *legs]
+
+    anim = animation.FuncAnimation(fig, update, frames=len(t_all), blit=False)
+    try:
+        anim.save(out, writer=animation.FFMpegWriter(fps=fps))
+    except (FileNotFoundError, RuntimeError):
+        anim.save(out.with_suffix(".gif"), writer=animation.PillowWriter(fps=fps))
+    plt.close(fig)
+
+
+def plot_footfall(solutions: list[tuple[str, np.ndarray]], out: Path) -> None:
+    """接地図: 解ごとに 4 脚の接地期を帯で描く（横軸は周期で割った位相、2 周期ぶん）。"""
+    from crane.gait import IDX_LO, IDX_PERIOD, IDX_TD
+
+    names = ["hind L", "hind R", "front L", "front R"]
+    order = [0, 2, 1, 3]  # X の脚の並び（BL, FL, BR, FR）から表示順へ
+    fig, axes = plt.subplots(
+        len(solutions), 1, figsize=(8, 1.3 * len(solutions) + 0.6), sharex=True
+    )
+    for ax, (title, X) in zip(np.atleast_1d(axes), solutions, strict=True):
+        period = X[IDX_PERIOD]
+        td, lo = np.mod(X[IDX_TD], period) / period, np.mod(X[IDX_LO], period) / period
+        for row, leg in enumerate(order):
+            duty = (lo[leg] - td[leg]) % 1.0
+            for k in (-1, 0, 1, 2):
+                ax.barh(row, duty, left=td[leg] + k, height=0.7, color="0.2")
+        ax.set_yticks(range(4), names, fontsize=7)
+        ax.invert_yaxis()
+        ax.set_xlim(0.0, 2.0)
+        ax.set_title(title, fontsize=9, loc="left")
+    np.atleast_1d(axes)[-1].set_xlabel("phase (strides from apex)")
+    fig.tight_layout()
+    fig.savefig(out, dpi=150)
+    plt.close(fig)
