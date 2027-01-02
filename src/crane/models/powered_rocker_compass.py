@@ -1,12 +1,13 @@
 """動力付き rocker_compass。rocker_compass に pre-emptive 撃力 push-off を足す。
 
-後脚（trailing = old stance）軸方向の撃力 Î_po = push_off·(P_st-hip)/|hip-P_st| を
-heelstrike 衝突の直前に注入。撃力は接触点 P_st と hip を結ぶ脚線上にあり hip を通るため、
+後脚（trailing = old stance）軸方向の撃力 Î_po = push_off·(hip-P_st)/|hip-P_st| を
+heelstrike 衝突の直前に注入（地面が足を押し返す向き = 足から hip へ）。撃力は接触点 P_st と hip を結ぶ脚線上にあり hip を通るため、
 hip まわりのモーメントはゼロ。よって角運動量保存の eq1（系の新接触点まわり）にのみ
 push-off モーメント M_po = cross2d(P_st - foot_sw_contact, Î_po) を加え、eq2（swing 脚の
 hip まわり）は不変。push_off=0 で rocker_compass の衝突写像に厳密一致。
 
-push-off 公式は実装前 de-risk で検証済み（push_off→0 で diff 0.0、push_off>0 でエネルギー注入）。
+符号は push_off=0 の退化では検証できない。脚質量→0, R→0 で powered_simplest に push_off>0 で
+一致することをテストで固定している（issue #46: 2026-06〜12 は向きが逆で、制動になっていた）。
 """
 
 from dataclasses import dataclass
@@ -29,8 +30,13 @@ class PoweredRockerCompassParams:
     L: float
     R: float
     gamma: float
-    push_off: float  # pre-emptive 撃力 push-off の大きさ（0 で受動）
+    push_off: float  # pre-emptive 撃力 push-off の大きさ [N·s]（0 で受動）
     g: float = 9.81
+
+    @property
+    def push_off_nd(self) -> float:
+        """無次元 push-off P/(M√(gL))、M は総質量。powered_simplest の P と同じ尺度。"""
+        return self.push_off / ((2.0 * self.m + self.m_h) * np.sqrt(self.g * self.L))
 
 
 @lru_cache(maxsize=1)
@@ -83,7 +89,7 @@ def _build():
     # pre-emptive push-off: 後脚脚線方向の撃力（hip を通るため eq2 は不変、eq1 のみ）
     leg = hip - P_st
     legn = sp.sqrt(leg.dot(leg))
-    impulse = po * (P_st - hip) / legn  # エネルギー注入符号（de-risk 検証済み）
+    impulse = po * leg / legn  # 足から hip へ（地面反力の向き）
     M_po = cross2d(P_st - foot_sw_contact, impulse)
 
     wp_st, wp_sw = sp.symbols("wp_st wp_sw")
