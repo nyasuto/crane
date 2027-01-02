@@ -9,7 +9,8 @@ locked 相は θ_th=θ_sh を 6D 埋め込み（q̈_th=q̈_sh）で維持する�
 簡略化（docstring 明記必須）:
 - knee-strike イベント g=θ_sh−θ_th=0 の transversal 交差は常に受理
   （ハイパーエクステンション抑止はロック係合そのもの）
-- unlocked 相中の swing 足の地面通過（scuff）はイベントにしない（文献慣行）
+- unlocked 相中の swing 足の地面通過（scuff）は既定では無視する（文献慣行）。
+  foot_contact="landing" / "any" で転倒として扱える（issue #6）
 
 heel-strike 定式化（Hsu Chen 2007 / McGeer 機械式ロックと整合）:
 - 衝突の瞬間は両脚とも剛体（膝ロック維持）。撃力通過後に新 swing 膝がアンロック。
@@ -28,7 +29,7 @@ import sympy as sp
 
 from crane.derive.impact import angular_momentum
 from crane.derive.lagrange import derive_qdd
-from crane.model import HybridModel, PhaseSpec
+from crane.model import HybridModel, PhaseSpec, stance_margin
 
 
 @dataclass(frozen=True)
@@ -87,9 +88,9 @@ def _build():
 
     # unlocked: 3 DOF
     qdd3 = derive_qdd(q3, qd3, T3, V, simplify=False)
-    f_qdd3 = sp.lambdify(args6, [qdd3[0], qdd3[1], qdd3[2]], "numpy")
-    f_energy = sp.lambdify(args6, T3 + V, "numpy")
-    f_kinetic = sp.lambdify(args6, T3, "numpy")
+    f_qdd3 = sp.lambdify(args6, [qdd3[0], qdd3[1], qdd3[2]], "numpy", cse=True)
+    f_energy = sp.lambdify(args6, T3 + V, "numpy", cse=True)
+    f_kinetic = sp.lambdify(args6, T3, "numpy", cse=True)
 
     # locked: θ_th=θ_sh=θ_sw の 2 DOF を導出して 6D に埋め込む
     th_sw, w_sw = sp.symbols("th_sw w_sw")
@@ -97,7 +98,7 @@ def _build():
     T2 = T3.subs(lock, simultaneous=True)
     V2 = V.subs(lock, simultaneous=True)
     qdd2 = derive_qdd([th_st, th_sw], [w_st, w_sw], T2, V2, simplify=False)
-    f_qdd2 = sp.lambdify((th_st, th_sw, w_st, w_sw, *params), [qdd2[0], qdd2[1]], "numpy")
+    f_qdd2 = sp.lambdify((th_st, th_sw, w_st, w_sw, *params), [qdd2[0], qdd2[1]], "numpy", cse=True)
 
     # --- knee-strike 衝突（脚交換なし、3 速度 → 2 速度）---
     L_sys_pivot3 = angular_momentum(bodies, q3, qd3, sp.Matrix([0, 0]))
@@ -110,7 +111,7 @@ def _build():
     ]
     A_ks, rhs_ks = sp.linear_eq_to_matrix(eqs_ks, [wp_st, wp_sw])
     qd_post_ks = A_ks.LUsolve(rhs_ks)
-    f_impact_ks = sp.lambdify(args6, [qd_post_ks[0], qd_post_ks[1]], "numpy")
+    f_impact_ks = sp.lambdify(args6, [qd_post_ks[0], qd_post_ks[1]], "numpy", cse=True)
 
     # --- heel-strike 衝突（脚交換、衝突中は両脚剛体 = 膝ロック維持。2 速度 → 2 速度）---
     # 【Task 2 文献調査に基づく定式化: Hsu Chen 2007 / McGeer の機械式ロックと整合】
@@ -135,7 +136,7 @@ def _build():
     ]
     A_hs, rhs_hs = sp.linear_eq_to_matrix(eqs_hs, [wq_st, wq_leg])
     qd_post_hs = A_hs.LUsolve(rhs_hs)
-    f_impact_hs = sp.lambdify(args6, [qd_post_hs[0], qd_post_hs[1]], "numpy")
+    f_impact_hs = sp.lambdify(args6, [qd_post_hs[0], qd_post_hs[1]], "numpy", cse=True)
 
     return f_qdd3, f_qdd2, f_energy, f_kinetic, f_impact_ks, f_impact_hs
 
@@ -173,7 +174,7 @@ def kinetic_energy(x, p: KneedParams) -> float:
 def kneestrike_map(x: np.ndarray, p: KneedParams) -> np.ndarray:
     """knee-strike: 脚交換なし。swing 膝がロックし 3 速度 → 2 速度。"""
     wp = _build()[4](*_args(x, p))
-    return np.array([x[0], x[1], x[2], float(wp[0]), float(wp[1]), float(wp[1])])
+    return np.array([x[0], x[1], x[2], wp[0], wp[1], wp[1]])
 
 
 def heelstrike_map(x: np.ndarray, p: KneedParams) -> np.ndarray:
@@ -181,10 +182,23 @@ def heelstrike_map(x: np.ndarray, p: KneedParams) -> np.ndarray:
     McGeer の機械式ロックと整合）。アンロックは次相開始時 = post で
     θ̇_th⁺ = θ̇_sh⁺。post 速度は post ラベル。"""
     wq = _build()[5](*_args(x, p))
-    return np.array([x[1], x[0], x[0], float(wq[0]), float(wq[1]), float(wq[1])])
+    return np.array([x[1], x[0], x[0], wq[0], wq[1], wq[1]])
 
 
-def make_kneed(p: KneedParams) -> HybridModel:
+def swing_foot_height(x: np.ndarray, p: KneedParams):
+    """swing 足の最下点の、斜面からの高さ。"""
+    return p.l * np.cos(x[0]) - p.l_t * np.cos(x[1]) - p.l_s * np.cos(x[2])
+
+
+# unlocked 相（膝が曲がっている間）の swing 足の接地をどう扱うか（issue #6）
+FOOT_CONTACT_ACCEPT = {
+    "ignore": None,  # 足擦りを無視（文献のリミットサイクル計算の慣行）
+    "landing": lambda x: x[0] < 0.0,  # stance 脚が直立を過ぎた後の接地だけを転倒とする
+    "any": lambda x: np.ones_like(x[0], dtype=bool),  # 足擦りも転倒とする（Hsu Chen Sec. 3.1）
+}
+
+
+def make_kneed(p: KneedParams, *, foot_contact: str = "ignore") -> HybridModel:
     """相機械: unlocked → knee-strike → locked → heel-strike。
 
     断面 = heel-strike 直後。y = (θ_st, θ̇_st, θ̇_sw) の 3 次元
@@ -192,20 +206,24 @@ def make_kneed(p: KneedParams) -> HybridModel:
     heel-strike 受理は compass と同じ閉形式（脚全長 l で
     ẏ_sw = −l sin(θ_st)(θ̇_st + θ̇_sw) < 0、locked 相では θ̇_sw = x[4]）。
     """
+    accept = FOOT_CONTACT_ACCEPT[foot_contact]
     unlocked = PhaseSpec(
         dynamics=lambda t, x: dynamics_unlocked(t, x, p),
         event_value=lambda x: x[2] - x[1],  # θ_sh − θ_th = 0 で knee-strike
-        event_accept=lambda x: True,  # transversal 交差は常にロック係合
+        event_accept=lambda x: np.ones_like(x[0], dtype=bool),  # transversal 交差は常にロック係合
         impact=lambda x: kneestrike_map(x, p),
+        abort_value=None if accept is None else lambda x: swing_foot_height(x, p),
+        abort_accept=accept,
     )
     locked = PhaseSpec(
         dynamics=lambda t, x: dynamics_locked(t, x, p),
         event_value=lambda x: x[0] + x[1],  # θ_st + θ_sw = 0 で heel-strike
-        event_accept=lambda x: x[0] < 0.0 and (x[3] + x[4]) < 0.0,
+        event_accept=lambda x: (x[0] < 0.0) & ((x[3] + x[4]) < 0.0),
         impact=lambda x: heelstrike_map(x, p),
     )
     return HybridModel(
         phases=(unlocked, locked),
         lift=lambda y: np.array([y[0], -y[0], -y[0], y[1], y[2], y[2]]),
         project=lambda x: np.array([x[0], x[3], x[4]]),
+        fall_margin=stance_margin,
     )

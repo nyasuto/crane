@@ -34,4 +34,8 @@ jobs:
         run: uv run ruff check .
 
       - name: pytest (文献値ゲート)
-        run: uv run pytest
+        run: uv run pytest -rs
+        env:
+          # 手元にしか無い例解 .mat（ライセンス未確定）に依存する 24 本と、文献値未取得の 1 本。
+          # これより増えたら、ゲートが黙って外れていないか確かめる。
+          CRANE_MAX_SKIPS: "25"

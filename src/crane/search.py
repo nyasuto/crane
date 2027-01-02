@@ -35,7 +35,7 @@ def _try_poincare(
         return None, None
 
 
-def _jacobian(
+def section_jacobian(
     model: HybridModel, y: np.ndarray, *, n_strides: int = 1, h: float = 1e-7
 ) -> np.ndarray:
     n = y.size
@@ -75,13 +75,13 @@ def find_limit_cycle(
     history.append((y.copy(), norm))
 
     if norm < tol:
-        J = _jacobian(model, y, n_strides=n_strides)
+        J = section_jacobian(model, y, n_strides=n_strides)
         return FixedPoint(y=y, eigenvalues=np.linalg.eigvals(J), converged=True, history=history)
 
     c_armijo = 1e-4  # Armijo 十分減少係数
     for _ in range(max_iter - 1):
         cur_norm = float(np.linalg.norm(img - y))
-        J = _jacobian(model, y, n_strides=n_strides)
+        J = section_jacobian(model, y, n_strides=n_strides)
         # Newton 更新: F(y) = S(y) - y = 0 → (J_S - I) * Δy = S(y) - y → y_new = y - Δy
         step = np.linalg.solve(J - np.eye(y.size), img - y)
 
@@ -106,7 +106,7 @@ def find_limit_cycle(
         history.append((y.copy(), new_norm))
 
         if new_norm < tol:
-            J = _jacobian(model, y, n_strides=n_strides)
+            J = section_jacobian(model, y, n_strides=n_strides)
             return FixedPoint(
                 y=y, eigenvalues=np.linalg.eigvals(J), converged=True, history=history
             )

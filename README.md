@@ -134,75 +134,44 @@ stride 29: deviation 4.87e-9   ← リミットサイクル収束
 
 ## Phase 4a の結果 (Basin of attraction 可視化)
 
-各 Poincaré 断面点から stride 写像を最大 20 反復し「収束 / 転倒 / 未決」を分類して
-basin（吸引域）を可視化する。統制ペア（点足 vs 円弧足）で **「円弧足が basin を
-広げるか」** を `basin_fraction`（窓内の収束セル率＝面積の代理スカラー）で比較した。
+各 Poincaré 断面点から stride 写像を反復し「収束 / 転倒 / 未決」を分類して basin（吸引域）を地図にした。
+同じ体型・勾配で足半径 R だけを変え、**円弧足が basin を広げるか**を `basin_fraction`（窓内の収束率）で比べた。
+窓は不動点中心の (±0.16, ±0.65)、解像度 60、未決 0。
 
-**較正した窓・解像度**: 4つの 3D 断面モデルは公平比較のため**同一窓 half_widths=(0.16, 0.65)**
-（θ_st 軸 ±0.16、θ̇_st 軸 ±0.65、各不動点中心）を共有。res=41 較正で各モデルの収束領域は
-概ね窓内に収まり、残る漏れは +θ_st / -θ̇_st 方向の細い舌状部の先端 0〜3 セルのみ
-（完全包含は可視構造を潰すため不採用）。simplest は文献ゲートが固定する 2D 窓 (0.08, 0.08)。
-本番は **解像度 R=60、14 並列、所要 ≈35 分**（R=80 は ≈17 分/モデルで 10 分/モデル基準超のため R=60 採用）。
+| 体型（固定） | R=0 | 0.05 | 0.10 | 0.15 | 0.20 | 0.25 | 0.30 |
+|---|---|---|---|---|---|---|---|
+| compass / Goswami | 0.061 | 0.071 | 0.079 | 0.094 | 0.109 | 0.127 | **0.150** |
+| compass / McGeer 1990a | 0.029 | 0.036 | 0.046 | 0.056 | 0.073 | 0.091 | **0.117** |
+| kneed / Hsu Chen | 0.108 | 0.113 | 0.119 | **0.123** | 0.121 | 0.091 | サイクルなし |
+| kneed / McGeer 1990b | 0.041 | 0.047 | 0.047 | 0.054 | 0.061 | **0.063** | 0.057 |
 
-| モデル | 足形状 | basin_fraction (R=60) |
-|--------|--------|----------------------|
-| simplest | 点足 | 0.029 |
-| compass | 点足 | 0.061 |
-| rocker_compass | 円弧足 | **0.117** |
-| kneed | 点足 | **0.108** |
-| rocker_kneed | 円弧足 | 0.061 |
+- R=0.20 までは、調べた 4 つの体型すべてで円弧足が basin を広げる。compass は R=0.30 まで増え続け、kneed は途中で頭打ちになる。
+- simplest の basin は非常に薄い連結スリバーで、窓 (0.08, 0.08) の fraction は 0.029。Schwab & Wisse (2001) の
+  "very small and thin, fractal-like" と定性一致する（Heron のランダム探索が届かなかった理由の裏付け）。
 
-3D 窓はペア内で同一面積（(2·0.16)·(2·0.65)=0.416）なので fraction が面積比較そのもの。
-
-**円弧足 vs 点足の判定（正直に）**:
-- **Compass ペア**: rocker_compass 0.117 > compass 0.061（相対 +92%）→ **円弧足が basin を約 1.9 倍に拡大**。
-  仮説を支持、robust（差は 15% 基準を大きく超える）。
-- **Kneed ペア**: rocker_kneed 0.061 < kneed 0.108（相対 −43%）→ **円弧足が basin を約 0.57 倍に縮小**。
-  仮説に**反する** robust な結果。較正時に点足 kneed の方が窓端漏れが大きく（真の basin はさらに大）、
-  この反転は clipping のアーティファクトではなく実在。**failure ではなく要調査の finding** として記録する
-  （膝つき機構と円弧足の相互作用が compass 系と異なる可能性）。
-
-**simplest のフラクタル的 basin**: basin は窓を斜めに横切る非常に薄い連結スリバーで、
-fraction 0.029。Schwab & Wisse (2001) の "very small and thin, fractal-like" 記述と定性一致
-（薄すぎて物理エンジン上のランダム探索ではリミットサイクルに到達できない、という Heron 教訓の根拠）。
-
-これは Phase 4a の成果物（basin 可視化）。次は **Phase 4b（物理エンジンへの seed 受け渡し）** で
-解析的に求めた不動点を初期値として MuJoCo 等に渡す逆順戦略を検証する。
-
-montage PNG は `data/runs/` 配下（**gitignore 対象＝ローカル成果物**）:
-`data/runs/20260616_144724_basin_compare/basin_compare.png`（+ `basin_fractions.json`）。
+2026-06-16 の版の「kneed では円弧足が basin を縮める」は、体型と勾配の違う比較だったため訂正した（issue #48）。
 
 ## Phase 4a.1 の結果 (受動歩行→車輪の連続軸、issue #19)
 
-「コンパスは車輪への漸近」という概念枠組み（rimless wheel が最簡受動歩行モデル）を、
-rocker_compass の円弧足半径 R を固定勾配 γ=0.030 で R∈(0, L=1) に掃引して検証した。
-`hip = C − (L−R)·down(θ)` より R→L で hip が足中心に乗る＝半径 L の車輪の極限。
-各 R で相対損失 δ(R)=(KE直前−KE直後)/KE直前（主指標、車輪極限で →0）、安定性 max|λ|(R)、
-basin_fraction(R) を測定。R=0.3 起点に continuation で両方向へ追跡。
+rocker_compass の円弧足半径 R を固定勾配 γ=0.030 で掃引し、R→L=1（車輪の極限）へ近づけた。
+δ は一歩の相対損失 (KE直前−KE直後)/KE直前。
 
-| R | δ（効率損失） | max\|λ\|（安定性） | basin_fraction |
-|---|--------------|-------------------|----------------|
-| 0.05 | 0.303 | 0.437 | 0.037 |
-| 0.20 | 0.292 | **0.373**（最安定） | 0.072 |
-| 0.40 | 0.272 | 0.517 | 0.200 |
-| 0.60 | 0.241 | 0.703 | **0.430**（最大） |
-| 0.70 | **0.210**（最効率） | 0.867 | 0.026（崩壊） |
-| 0.75 | — | — | 歩行消失 |
+| R | δ（効率損失） | max\|λ\| | basin_fraction | 接地時の脚角 |
+|---|--------------|----------|----------------|---|
+| 0.05 | 0.303 | 0.437 | 0.037 | 13° |
+| 0.20 | 0.292 | **0.373**（最安定） | 0.072 | 15° |
+| 0.40 | 0.272 | 0.517 | 0.200 | 21° |
+| 0.50 | 0.259 | 0.605 | 0.313 | 25° |
+| 0.60 | 0.241 | 0.703 | 0.450 | 33° |
+| 0.65 | 0.229 | 0.768 | 0.553 | 39° |
+| 0.70 | **0.210**（最効率） | 0.867 | **0.744**（最大） | 53° |
+| 0.75 | — | — | サイクルなし | — |
 
-**3指標が別々の R で最適化される三つ巴のトレードオフ**（正直な判定）:
-- **効率（δ）**: R↑ で単調減少（0.303→0.210）。車輪に近いほど効率↑ → **H3 支持**。
-- **安定性（max|λ|）**: R≈0.2 で最小（最も強く安定）、車輪に近づくと急速に不安定化（0.867 @ R=0.70）。
-- **basin**: R≈0.6 でピーク（0.430）後、R=0.70 で崩壊（0.026）→ **H1（単調増）は不成立**。
-- **車輪極限**: R=0.75 でリミットサイクル消失＝**純粋な車輪には到達できない** → **H2 支持**。
-- **エネルギー収支チェック**: 機械的 COT(R) = 衝突損失/(総質量·g·一歩水平距離) が全 R で sin γ=0.030 に
-  **7桁一致**（リミットサイクル上で重力入力＝衝突損失の厳密な健全性確認。副次的に step_length 幾何の正しさも裏付け）。
+- **効率（δ）と basin はどちらも R を上げるほど良くなる。** 対立するのは局所安定性 max|λ| だけで、R≈0.2 が最良。
+- サイクルは R≈0.73 で消え、純粋な車輪には到達できない。R が大きい側は歩幅も極端で、どこまでを歩行とみなすかは未決。
+- 機械的 COT は全 R で sin γ に 7 桁一致（重力入力＝衝突損失の健全性確認）。
 
-結論: 円弧足を大きくするほど効率は車輪へ向かって単調改善するが、安定性と頑健性（basin）は
-犠牲になり、純粋な車輪に達する手前（R≈0.75）で歩行が消滅する。「車輪が最も効率的だが、
-歩行を維持するには車輪極限から離れる必要がある」という効率・安定性・頑健性のトレードオフ。
-
-成果物（gitignore 対象）: `data/runs/20260616_225010_wheel_limit/`
-（`R_sweep.png` 3段曲線・`basin_R_montage.png`・`R_sweep.json`）。
+2026-06-16 の版の「basin は R=0.60 で最大、0.70 で崩壊」は、反復上限 20 歩による見かけだったため訂正した（issue #47）。
 
 ## Phase 5a の結果 (動力付き simplest walker, Kuo 2002)
 
@@ -224,54 +193,34 @@ pre-emptive **push-off**（後脚軸方向の撃力 P）を足し、**受動で�
 
 成果物（gitignore 対象）: `data/runs/<timestamp>_powered_P0.115/`（`walk.mp4`・`phase_portrait.png`・`meta.json`）。
 
-## Phase 5b の結果（動力付き rocker_compass, push-off 増強）
+## Phase 5b の結果（動力付き rocker_compass）
 
-円弧足 rocker_compass（Phase 3.5）に pre-emptive **push-off**（後脚軸方向の撃力）を足し、
-受動歩行に対して push-off がエネルギーを注入する様子を固定勾配 γ=0.030 で観察した。連続相は
-rocker_compass と同一で、heel-strike を「push-off 撃力 → 角運動量保存衝突 → 脚交換」の合成写像に
-差し替える。後脚軸の撃力が hip を通るため eq1 のみにモーメントを追加する（実装前 de-risk で検証）。
+円弧足 rocker_compass に pre-emptive push-off（後脚軸方向の撃力）を足し、**平地 γ=0 を歩かせた**。
 
-- **動力リミットサイクル（γ=0.030, push_off=0.08）**: y*=(0.29247, −1.20217, −0.85407)、
-  max|λ|=0.462（安定）。不動点近傍からの 20 歩シミュで deviation が単調減衰（3.6e-3 → 1.3e-9）し収束。
-- **push-off→0 退化ゲート**: push_off=0 で Phase 3.5 検証済み受動サイクル (0.30844, −1.26256, −0.87914)、
-  max|λ|=0.432 に全 stride 一致（push_off 増加で 0.432→0.462）。
-- **エネルギー注入**: push-off は衝突後の運動エネルギーを増やす（テストでゲート化）。歩行可能勾配を
-  平地側へ拡張することも de-risk の継続で確認（γ=0.030→~0.002）。
-- **R=0.3 は平地 γ=0 に届かない**: rocker は push-off を加えても完全な平地に到達する前に fold で
-  サイクルが消失する（記録された知見であって平地歩行のデモではない）。これは Phase 4a.1 の
-  車輪極限 fold と響き合う。
+- **平地リミットサイクル（R=0.3, γ=0, push_off=0.9 N·s、無次元 0.144）**: y*=(0.40363, −1.72355, −1.14803)、
+  max|λ|=0.467（安定）。摂動から 20 歩で deviation 8.0e-3 → 2.9e-9。R=0.05 と 0.6 でも平地を安定に歩く。
+- **退化ゲート**: push_off=0 で Phase 3.5 の受動サイクルに一致。push_off>0 で、脚質量→0・R→0 の極限が
+  Phase 5a の解析式に一致。
 
-成果物（gitignore 対象）: `data/runs/<timestamp>_powered_rocker_P0.08/`（`walk.mp4`・`phase_portrait.png`・`meta.json`）。
+2026-06-17 の版は撃力の向きが逆で制動になっていた。「R=0.3 は平地に届かない」は誤りで、訂正した（issue #46）。
 
 ## Phase 5c の結果（能動 vs 受動 basin 比較、本命仮説）
 
-能動歩行アークの締めくくり。受動歩行で得た「basin こそ頑健性」「basin は R≈0.6 で最大」（Phase 4a.1）に対し、
-**同一勾配 γ=0.030 で各 R に push-off を載せ、能動 basin(R) を受動と比較**して、ぽんぽこ殿の仮説
-「受動で良い個体は能動でも強いか／制御は形態差を消すか」を検証した。`basin_slice`（Phase 4a）＋
-`powered_rocker_compass`（Phase 5b）の再利用で、新規物理なし。
+仮説「受動で良い個体は能動でも強いか／制御は形態差を消すか」を、γ=0.030 の R×push_off 格子で検証した
+（res=50、P は [N·s]）。
 
-**実測 basin_fraction (res=50, γ=0.030)**:
+| R | 受動 P=0 | P=0.3 | P=0.6 | P=0.9 |
+|---|---------|-------|-------|-------|
+| 0.05 | 0.037 | 0.032 | 0.022 | 0.015 |
+| 0.20 | 0.072 | 0.064 | 0.055 | 0.046 |
+| 0.40 | 0.200 | 0.194 | 0.179 | 0.160 |
+| 0.60 | **0.450** | **0.494** | **0.523** | **0.514** |
+| CV（R間） | 0.85 | 0.93 | 1.02 | 1.08 |
 
-| R | 受動 P=0 | 能動 P=0.04 | 能動 P=0.08 |
-|---|---------|------------|------------|
-| 0.05 | 0.0368 | 0.0360 | 0.0356 |
-| 0.20 | 0.0724 | 0.0716 | 0.0704 |
-| 0.40 | 0.2004 | 0.2000 | 0.1992 |
-| 0.60 | **0.4296** | **0.4196** | **0.4096** |
-| argmax_R | 0.6 | 0.6 | 0.6 |
-| CV（R間） | 0.833 | 0.826 | 0.820 |
+- **受動で良い形態は、能動でも強い。** 順序 0.05<0.2<0.4<0.6 はどの push-off でも変わらない。
+- **一様な push-off は形態差を消さず、広げる。** 足の小さい形態は basin が縮み、R=0.6 は広がる。
 
-**内部ゲート**: P=0 行が Phase 4a.1 の受動 basin(R)（0.037/0.072/0.200/0.430）を厳密に再現（窓・解像度同一）。
-
-**仮説への答え（正直に）**:
-- **受動の順位は能動でも完全に保存**: basin 最大は常に R≈0.6、順序 0.05<0.2<0.4<0.6 が全 push-off で不変。
-  受動で basin の大きい形態は能動下でも最強のまま。
-- **制御は形態差をほとんど平坦化しない**: CV は 0.833→0.820（~1.5% 縮小のみ）。basin(R) 曲線3本がほぼ重なる。
-- 一様 push-off はこの系で basin をむしろ僅かに縮小させる（R=0.6: 0.430→0.410）。
-- 結論: **形態（受動 basin）こそが頑健性の支配的決定因子であり、一様な能動制御では形態の優劣を覆せない**。
-  受動アークで「basin こそ頑健性」、能動アークで「その頑健性は形態で決まり制御で簡単には動かせない」と定量化。
-
-成果物（gitignore 対象）: `data/runs/<timestamp>_active_basin/`（`active_basin_curves.png`・`active_basin_montage.png`・`active_basin.json`）。
+2026-06-17 の版は push-off の向きが逆だったため、計算し直した（issue #46）。
 
 ## 歩容の系統樹 Stage 1-2 の結果 (Ding & Gan 2024 弾性脚四足)
 
@@ -322,20 +271,20 @@ uv run python scripts/walk_rocker.py [--gamma-deg <published>] [--strides 30] [-
 # Phase 3.6 デモ歩行: 円弧足 Rocker-foot Kneed Walker（4セグメント walk.mp4 + phase_portrait.png + meta.json）
 uv run python scripts/walk_rocker_kneed.py [--gamma-deg <published>] [--strides 30] [--perturb 0.005]
 
-# Phase 4a basin 比較: 5モデルの吸引域 montage + basin_fraction 表（data/runs/ に出力）
-uv run python scripts/basin_compare.py [--resolution 60] [--workers N]
+# Phase 4a basin 比較: 体型を固定し足半径 R だけを変えた basin 曲線（data/runs/ に出力、約6分）
+uv run python scripts/basin_compare.py [--resolution 60]
 
 # Phase 4a.1 車輪への漸近: rocker_compass の R 掃引で δ(R)・安定性・basin 曲線（data/runs/ に出力）
-uv run python scripts/wheel_limit.py [--dr 0.05] [--basin-res 50] [--workers N]
+uv run python scripts/wheel_limit.py [--dr 0.05] [--basin-res 50]
 
 # Phase 5a デモ歩行: 動力付き simplest walker の平地 γ=0 歩行（continuation で平地サイクル発見）
 uv run python scripts/walk_powered.py [--push-off 0.115] [--strides 30] [--perturb 0.01]
 
-# Phase 5b デモ歩行: 動力付き rocker_compass（γ=0.030 + push-off 増強, walk.mp4 + phase_portrait.png + meta.json）
-uv run python scripts/walk_powered_rocker.py [--push-off 0.08] [--strides 30] [--perturb 0.005]
+# Phase 5b デモ歩行: 動力付き rocker_compass の平地歩行（walk.mp4 + phase_portrait.png + meta.json）
+uv run python scripts/walk_powered_rocker.py [--push-off 0.9] [--gamma 0.0] [--strides 30] [--perturb 0.005]
 
 # Phase 5c 能動 vs 受動 basin: R×push_off 格子の basin(R,P) 曲線+montage（data/runs/ に出力）
-uv run python scripts/active_basin_sweep.py [--basin-res 50] [--workers N]
+uv run python scripts/active_basin_sweep.py [--basin-res 50]
 
 # 歩容の系統樹: 弾性脚四足の pronk → bound → half-bound → gallop（tree.png + footfall.png + gait_*.mp4 + tree.json、約35分）
 uv run python scripts/gait_tree.py [--speed-max 7] [--radius 0.2] [--procs 4] [--run-dir DIR] [--summary-only] [--no-video]

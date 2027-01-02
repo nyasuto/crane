@@ -1,9 +1,9 @@
 # scripts/active_basin_sweep.py
 """Phase 5c: γ=0.030 で R×push_off 格子の能動 basin を測り受動と比較。
 
-受動不動点は R=0.3 から R-continuation で各 R に供給し、能動不動点はそれを seed に直接収束。
+受動不動点は R=0.3 から R-continuation で各 R に供給し、能動不動点は P を少しずつ上げて追跡する。
 basin_fraction(R,P) の曲線・montage・JSON（順位・変動係数つき）を data/runs/ に出力。
-Usage: uv run python scripts/active_basin_sweep.py [--basin-res 50] [--workers N]
+Usage: uv run python scripts/active_basin_sweep.py [--basin-res 50]
 """
 
 import argparse
@@ -27,7 +27,7 @@ from crane.search import find_limit_cycle
 
 NOM = {"m": 1.0, "m_h": 0.0, "c": 0.37, "rho": 0.32, "L": 1.0, "gamma": 0.030, "g": 9.81}
 R_VALUES = [0.05, 0.20, 0.40, 0.60]
-P_VALUES = [0.0, 0.04, 0.08]
+P_VALUES = [0.0, 0.3, 0.6, 0.9]  # [N·s]。無次元 P/(M√(gL)) で 0, 0.048, 0.096, 0.144
 
 
 def passive_fp(R, n_steps=12):
@@ -41,25 +41,37 @@ def passive_fp(R, n_steps=12):
     return guess
 
 
+def powered_fp(R, P_from, P_to, seed, n_steps=6):
+    """push-off を P_from から P_to まで上げながら能動サイクルを追う。失敗時 None。"""
+    for P in np.linspace(P_from, P_to, n_steps + 1)[1:] if P_to > P_from else [P_to]:
+        params = PoweredRockerCompassParams(**NOM, R=R, push_off=float(P))
+        fp = find_limit_cycle(make_powered_rocker_compass(params), seed)
+        if not fp.converged:
+            return None
+        seed = fp.y
+    return fp
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--basin-res", type=int, default=50)
-    parser.add_argument("--workers", type=int, default=None)
     args = parser.parse_args()
 
     fracs = {}
+    lams = {}
     grids = {}
     for R in R_VALUES:
         seed = passive_fp(R)
         if seed is None:
             print(f"R={R}: passive fp not found, skip")
             continue
+        P_prev = 0.0
         for P in P_VALUES:
             params = PoweredRockerCompassParams(**NOM, R=R, push_off=P)
-            fp = find_limit_cycle(make_powered_rocker_compass(params), seed)
-            if not fp.converged:
-                print(f"R={R} P={P}: cycle not found, skip")
-                continue
+            fp = powered_fp(R, P_prev, P, seed)
+            if fp is None:
+                print(f"R={R} P={P}: cycle not found, stop")
+                break
             res = basin_slice(
                 make_powered_rocker_compass,
                 params,
@@ -68,12 +80,16 @@ def main() -> None:
                 half_widths=(0.16, 0.65),
                 resolution=args.basin_res,
                 model_name=f"R{R}_P{P}",
-                n_workers=args.workers,
             )
             fracs[(R, P)] = res.basin_fraction
             grids[(R, P)] = res
-            seed = fp.y
-            print(f"R={R} P={P}: basin_fraction={res.basin_fraction:.3f}")
+            seed, P_prev = fp.y, P
+            lam = np.max(np.abs(fp.eigenvalues))
+            lams[(R, P)] = float(lam)
+            print(
+                f"R={R} P={P}: basin_fraction={res.basin_fraction:.3f} "
+                f"undecided={res.undecided_fraction:.3f} |lambda|={lam:.3f} theta*={fp.y[0]:.3f}"
+            )
 
     run_dir = new_run_dir("active_basin")
 
@@ -133,6 +149,7 @@ def main() -> None:
         "R_values": R_VALUES,
         "P_values": P_VALUES,
         "basin_fraction": {f"R{R}_P{P}": fracs[(R, P)] for (R, P) in fracs},
+        "max_lambda": {f"R{R}_P{P}": lams[(R, P)] for (R, P) in lams},
         "summary_by_pushoff": {str(P): summary[P] for P in summary},
     }
     (run_dir / "active_basin.json").write_text(json.dumps(data, indent=2, default=str))

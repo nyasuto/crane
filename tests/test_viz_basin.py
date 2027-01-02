@@ -13,6 +13,8 @@ def test_plot_basin_writes_png(tmp_path):
         axes=(0, 1),
         fixed_point=np.array([0.0, 0.0]),
         basin_fraction=float(np.mean(grid == 0)),
+        undecided_fraction=0.0,
+        max_strides=20,
         model_name="dummy",
     )
     out = tmp_path / "basin.png"
